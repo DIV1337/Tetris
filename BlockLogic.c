@@ -11,9 +11,16 @@
 int BlockArraySize = 0;
 Block BlockArray[MAX_BLOCKS];
 
+int random_counter = 0;
+int get_random_type(void) {
+    random_counter++;
+    return ((random_counter*3 - (random_counter % 2)) % 7) + 1;
+}
+
 void spawnBlock(void)
 {
-    int type = rand() % 7 + 1;
+    //bytte ut rand() eftersom många libraries inte verkar funka på brädan
+    int type = get_random_type();
 
     Block newBlock = {6, 0, type, 0, {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}}, false};
 
@@ -389,8 +396,8 @@ void updateBlockPosition(Block *block) {
         return;
     }
 
-    printf("Updating block position for block type %d at (%d, %d)\n",
-           block->type, block->x, block->y);
+    //printf("Updating block position for block type %d at (%d, %d)\n",
+           //block->type, block->x, block->y);
 
     for (int i = 0; i < 4; i++) {
 
@@ -400,25 +407,25 @@ void updateBlockPosition(Block *block) {
         if (x == -1 && y == -1)
             continue;
 
-        printf("lowest[%d] = (%d,%d)\n", i, x, y);
-        printf("Checking below (%d,%d): %d\n", x, y + 1, Grid[y + 1][x]);
+        //printf("lowest[%d] = (%d,%d)\n", i, x, y);
+        //printf("Checking below (%d,%d): %d\n", x, y + 1, Grid[y + 1][x]);
 
         if (y + 1 >= 20) {
-            printf("Hit bottom\n");
+            //printf("Hit bottom\n");
             block->isDead = true;
             return;
         }
 
         if (Grid[y + 1][x] != 0) {
-            printf("Collision!\n");
+            //printf("Collision!\n");
             block->isDead = true;
             return;
         }
     }
     block->y++;
 
-    printf("Block type %d moved to new position (%d, %d)\n",
-           block->type, block->x, block->y);
+    ////printf("Block type %d moved to new position (%d, %d)\n",
+           //block->type, block->x, block->y);
 }
 
 Block *FindActiveBlock() {
@@ -432,7 +439,6 @@ void MoveActiveBlock(int Left0Right1) {
     } else if (Left0Right1 == 1) {
         activeBlock->x++;
     }
-    activeBlock-> x--;
 }
 
 void RowClearGravity() {
@@ -444,6 +450,6 @@ void RowClearGravity() {
                 Grid[i][j] = 0;
             }
         }
-
+        
     }
 }

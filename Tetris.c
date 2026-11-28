@@ -1,24 +1,16 @@
-#include <stdio.h>
+//#include <stdio.h>
 #include "Block.h"
 #include "Coordinate.h"
 #include "BlockLogic.h"
-#include <math.h>
 #include "Grid.h"
-#include "Timing.h"
-#include <stdlib.h> // Temporary include for rand() function
-#include "Graphics.h"
+
+extern void init_interrupts(void);
+extern void update_screen(int[20][10], int);
 
 void updateBlockPosition(Block *block); // initialize
-void MoveActiveBlockLeft(void);
-void MoveActiveBlockRight(void);
 
-bool buttonPressed = false;
-int switchState = 0; // 0 for left, 1 for right
-int Grid[20][10] = {0};
-bool QuitGame = false;
-bool moveActiveBlockLeft = false;
-bool moveActiveBlockRight = false;
-int randint = 0;
+int Grid[20][10];
+int score = 0;
 
 Coordinate coords[4];
 
@@ -27,15 +19,6 @@ void clearGrid() {
         for (int j = 0; j < 10; j++) {
             Grid[i][j] = 0;
         }
-    }
-}
-
-void printGrid() {
-    for (int i = 0; i < 20; i++) {
-        for (int j = 0; j < 10; j++) {
-            printf("%d ", Grid[i][j]);
-        }
-        printf("\n");
     }
 }
 
@@ -53,6 +36,7 @@ void IsRowClear() {
                 Grid[i][j] = 0;
             }
             RowClearGravity();
+            score++;
         }
     }
 }
@@ -68,42 +52,44 @@ void readAndUpdateGrid() {
     }
 }
 
-init_interrupts();
+//Called from Interrupts.c every second.
+//Should move all "dead" tiles down if it's empty underneath,
+//and should move the player's block down if nothing obstructs it.
+void game_update() {
 
-int main(void) {
-    spawnBlock();
-    printf("Spawned Block!\n");
-    while (!QuitGame) {
+    IsRowClear();
 
-        if (BlockArray[BlockArraySize - 1].isDead) {
-            spawnBlock();
-            printf("Array size: %d\n", BlockArraySize);
-            printf("Spawned Block!\n");
-        }
+    if (BlockArray[BlockArraySize - 1].isDead) {
+        spawnBlock();
+    }
 
-        if (buttonPressed) {
-            move();
-            MoveActiveBlock(switchState);
-        }
+    clearGrid();
+    readAndUpdateGrid();
 
-        printf("\n");
-        printf("\n");
-        printf("\n");
+    for (int i = 0; i < BlockArraySize; i++) {
+        updateBlockPosition(&BlockArray[i]);
         clearGrid();
         readAndUpdateGrid();
-        printGrid();
-
-
-        for (int i = 0; i < BlockArraySize; i++) {
-            updateBlockPosition(&BlockArray[i]);
-            clearGrid();
-            readAndUpdateGrid();
-            printGrid();
-        }
-        
-        customDelay(1000);
     }
-    
-    return 0;
+
+    update_screen(Grid, score);
 }
 
+//Called from Interrupts.c upon a button press, direction is the state of switch #1
+//This should try to move the player's block left/right and send the updated grid to update_screen()
+//This happens instantly rather than waiting for the next game_update.
+void move(int direction) {
+    MoveActiveBlock(direction);
+
+    clearGrid();
+    readAndUpdateGrid();
+
+    update_screen(Grid, score);
+}
+
+//Start of the whole program
+int main() {
+    spawnBlock();
+
+    init_interrupts(); //Starts the timer and begins listening for button input
+}
