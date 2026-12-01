@@ -9,6 +9,7 @@ extern void update_screen(int[20][10], int);
 
 void updateBlockPosition(Block *block); // initialize
 
+Block *ActiveBlock;
 int Grid[20][10];
 int score = 0;
 
@@ -33,6 +34,7 @@ void IsRowClear() {
         }
         if (isRowFull) {
             for (int j = 0; j < 10; j++) {
+                ClearDeadPixels(i, j);
                 Grid[i][j] = 0;
             }
             RowClearGravity();
@@ -41,15 +43,29 @@ void IsRowClear() {
     }
 }
 
+void ClearDeadPixels(int row, int col) {
+    for (int j = col; j < 10; j++) {
+        if (deadPixels[row][j] != 0) {
+            deadPixels[row][j] = 0;
+            Grid[row][j] = 0;
+        }
+    }
+}
+
 void readAndUpdateGrid() {
-    for (int i = 0; i < BlockArraySize; i++) {
-        GetBlockCoordinates(&BlockArray[i], coords);
+    for (int i = 0; i < deadPixels[0]; i++) {
         for (int j = 0; j < 4; j++) {
-            if (coords[j].x >= 0 && coords[j].x < 10 && coords[j].y >= 0 && coords[j].y < 20) {
-                Grid[coords[j].y][coords[j].x] = BlockArray[i].type;
+            if (deadPixels[i][j] != 0) {
+                Grid[i][j] = deadPixels[i][j];
             }
         }
     }
+    ActiveBlock = FindActiveBlock();
+    GetBlockCoordinates(ActiveBlock, coords); // Get coords for the dead block
+    Grid[coords[0].y][coords[0].x] = ActiveBlock->type; // Mark the pixel as dead
+    Grid[coords[1].y][coords[1].x] = ActiveBlock->type; // Mark the pixel as dead
+    Grid[coords[2].y][coords[2].x] = ActiveBlock->type; // Mark the pixel as dead
+    Grid[coords[3].y][coords[3].x] = ActiveBlock->type; // Mark the pixel as dead
 }
 
 //Called from Interrupts.c every second.

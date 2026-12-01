@@ -10,8 +10,10 @@
 
 int BlockArraySize = 0;
 Block BlockArray[MAX_BLOCKS];
+int deadPixels[20][10] = {0}; // Initialize all elements to 0
 
 int random_counter = 0;
+Coordinate coords[4];
 int get_random_type(void) {
     random_counter++;
     return ((random_counter*3 - (random_counter % 2)) % 7) + 1;
@@ -412,6 +414,11 @@ void updateBlockPosition(Block *block) {
 
         if (y + 1 >= 20) {
             //printf("Hit bottom\n");
+            GetBlockCoordinates(block, coords); // Get coords for the dead block
+            deadPixels[coords[0].y][coords[0].x] = block->type; // Mark the pixel as dead
+            deadPixels[coords[1].y][coords[1].x] = block->type; // Mark the pixel as dead
+            deadPixels[coords[2].y][coords[2].x] = block->type; // Mark the pixel as dead
+            deadPixels[coords[3].y][coords[3].x] = block->type; // Mark the pixel as dead
             block->isDead = true;
             return;
         }
@@ -419,6 +426,11 @@ void updateBlockPosition(Block *block) {
         if (Grid[y + 1][x] != 0) {
             //printf("Collision!\n");
             block->isDead = true;
+            GetBlockCoordinates(block, coords); // Get coords for the dead block
+            deadPixels[coords[0].y][coords[0].x] = block->type; // Mark the pixel as dead
+            deadPixels[coords[1].y][coords[1].x] = block->type; // Mark the pixel as dead
+            deadPixels[coords[2].y][coords[2].x] = block->type; // Mark the pixel as dead
+            deadPixels[coords[3].y][coords[3].x] = block->type; // Mark the pixel as dead
             return;
         }
     }
@@ -434,9 +446,9 @@ Block *FindActiveBlock() {
 
 void MoveActiveBlock(int Left0Right1) {
     Block *activeBlock = FindActiveBlock();
-    if (Left0Right1 == 0) {
+    if (Left0Right1 == 0 && activeBlock->x > 0) {
         activeBlock->x--;
-    } else if (Left0Right1 == 1) {
+    } else if (Left0Right1 == 1 && activeBlock->x < 9) {
         activeBlock->x++;
     }
 }
