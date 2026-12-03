@@ -5,29 +5,30 @@
 #include "BlockLogic.h"
 #include "Grid.h"
 #include <stdio.h>
+#include <math.h>
 
-#define MAX_BLOCKS 100
+extern void print(const char*); //for debugging
 
-int BlockArraySize = 0;
-Block BlockArray[MAX_BLOCKS];
+Block activeBlock;// = (Block) {6, 0, 1, 0, {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}}, false};
 int deadPixels[20][10] = {0}; // Initialize all elements to 0
 
-int random_counter = 0;
 Coordinate coords[4];
-int get_random_type(void) {
-    random_counter++;
-    return ((random_counter*3 - (random_counter % 2)) % 7) + 1;
+
+int rand_seed = 0;
+
+//Pseudo random number generator algorithm taken from the internet
+int rand() {
+  rand_seed = (1103515245 * rand_seed + 12345);
+  if (rand_seed < 0) {
+    rand_seed = -rand_seed;
+  }
+  return rand_seed;
 }
 
 void spawnBlock(void)
 {
-    //bytte ut rand() eftersom många libraries inte verkar funka på brädan
-    int type = get_random_type();
-
-    Block newBlock = {6, 0, type, 0, {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}}, false};
-
-    BlockArray[BlockArraySize] = newBlock;
-    BlockArraySize++;
+    int type = (rand() % 7) + 1;
+    activeBlock = (Block) {6, 0, type, 0, {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}}, false};
 }
 
 void GetBlockCoordinates(Block *block, Coordinate coords[4])
@@ -398,9 +399,6 @@ void updateBlockPosition(Block *block) {
         return;
     }
 
-    //printf("Updating block position for block type %d at (%d, %d)\n",
-           //block->type, block->x, block->y);
-
     for (int i = 0; i < 4; i++) {
 
         int x = block->lowestPoints[i].x;
@@ -409,11 +407,7 @@ void updateBlockPosition(Block *block) {
         if (x == -1 && y == -1)
             continue;
 
-        //printf("lowest[%d] = (%d,%d)\n", i, x, y);
-        //printf("Checking below (%d,%d): %d\n", x, y + 1, Grid[y + 1][x]);
-
         if (y + 1 >= 20) {
-            //printf("Hit bottom\n");
             GetBlockCoordinates(block, coords); // Get coords for the dead block
             deadPixels[coords[0].y][coords[0].x] = block->type; // Mark the pixel as dead
             deadPixels[coords[1].y][coords[1].x] = block->type; // Mark the pixel as dead
@@ -424,7 +418,6 @@ void updateBlockPosition(Block *block) {
         }
 
         if (Grid[y + 1][x] != 0) {
-            //printf("Collision!\n");
             block->isDead = true;
             GetBlockCoordinates(block, coords); // Get coords for the dead block
             deadPixels[coords[0].y][coords[0].x] = block->type; // Mark the pixel as dead
@@ -435,33 +428,40 @@ void updateBlockPosition(Block *block) {
         }
     }
     block->y++;
-
-    ////printf("Block type %d moved to new position (%d, %d)\n",
-           //block->type, block->x, block->y);
 }
 
 Block *FindActiveBlock() {
-    return &BlockArray[BlockArraySize - 1];
+    return &activeBlock;
 }
 
 void MoveActiveBlock(int Left0Right1) {
     Block *activeBlock = FindActiveBlock();
-    if (Left0Right1 == 0 && activeBlock->x > 0) {
+
+    GetBlockCoordinates(activeBlock, coords);
+    bool left_valid = true;
+    bool right_valid = true;
+    for (int i = 0; i < 4; i++) {
+        int x = coords[i].x;
+        int y = coords[i].y;
+        if (deadPixels[y][x - 1] != 0 || x <= 0) {
+            left_valid = false;
+        }
+        if (deadPixels[y][x + 1] != 0 || x >= 9) {
+            right_valid = false;
+        }
+    }
+
+    if (Left0Right1 == 0 && left_valid) {
         activeBlock->x--;
-    } else if (Left0Right1 == 1 && activeBlock->x < 9) {
+    } else if (Left0Right1 == 1 && right_valid) {
         activeBlock->x++;
     }
 }
 
-void RowClearGravity() {
-    for (int i = 19; i > 0; i--) {
-        for (int j = 0; j < 10; j++) {
-            if (Grid[i][j] != 0 && Grid[i + 1][j] == 0) {
-                int blockTypePlaceholder = Grid[i][j];
-                Grid[i + 1][j] = blockTypePlaceholder;
-                Grid[i][j] = 0;
-            }
+void RowClearGravity(int row) {
+    for (int y = row; y > 1; y--) {
+        for (int x = 0; x < 10; x++) {
+            deadPixels[y][x] = deadPixels[y-1][x];
         }
-        
     }
 }

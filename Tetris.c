@@ -4,16 +4,25 @@
 #include "BlockLogic.h"
 #include "Grid.h"
 
+//extern void print(const char*); // for debugging
+//extern void print_dec(unsigned int); // for debugging
+//extern void toggle_leds(void); // for debugging
+extern int rand();
+
 extern void init_interrupts(void);
-extern void update_screen(int[20][10], int);
+extern void update_screen(int[20][10], int, int[20]);
+
+extern int time_elapsed;
 
 void updateBlockPosition(Block *block); // initialize
 
+bool game_started = false;
 Block *ActiveBlock;
-int Grid[20][10];
+int Grid[20][10] = {0};
 int score = 0;
+int rows_being_cleared[20] = {0};
 
-Coordinate coords[4];
+Coordinate active_coords[4];
 
 void clearGrid() {
     for (int i = 0; i < 20; i++) {
@@ -23,89 +32,96 @@ void clearGrid() {
     }
 }
 
-void IsRowClear() {
-    for (int i = 0; i < 20; i++) {
-        bool isRowFull = true;
-        for (int j = 0; j < 10; j++) {
-            if (Grid[i][j] == 0) {
-                isRowFull = false;
-                break;
-            }
-        }
-        if (isRowFull) {
-            for (int j = 0; j < 10; j++) {
-                ClearDeadPixels(i, j);
-                Grid[i][j] = 0;
-            }
-            RowClearGravity();
-            score++;
-        }
+void ClearDeadPixels(int row) {
+    for (int j = 0; j < 10; j++) {
+        deadPixels[row][j] = 0;
     }
 }
 
-void ClearDeadPixels(int row, int col) {
-    for (int j = col; j < 10; j++) {
-        if (deadPixels[row][j] != 0) {
-            deadPixels[row][j] = 0;
-            Grid[row][j] = 0;
+void IsRowClear() {
+    bool anyRowClear = false;
+    for (int y = 0; y < 20; y++) {
+        if (rows_being_cleared[y] == 1) {
+            rows_being_cleared[y] = 0;
+            ClearDeadPixels(y);
+            RowClearGravity(y);
+            score++;
+            spawnBlock();
+        } else {
+            bool isRowFull = true;
+            for (int x = 0; x < 10; x++) {
+                if (Grid[y][x] == 0) {
+                    isRowFull = false;
+                    break;
+                }
+            }
+            if (isRowFull) {
+                anyRowClear = true;
+                rows_being_cleared[y] = 1;
+            }
         }
+    }
+    if (!anyRowClear) {
+        spawnBlock();
     }
 }
 
 void readAndUpdateGrid() {
-    for (int i = 0; i < deadPixels[0]; i++) {
-        for (int j = 0; j < 4; j++) {
+    for (int i = 0; i < 20; i++) {
+        for (int j = 0; j < 10; j++) {
             if (deadPixels[i][j] != 0) {
                 Grid[i][j] = deadPixels[i][j];
             }
         }
     }
     ActiveBlock = FindActiveBlock();
-    GetBlockCoordinates(ActiveBlock, coords); // Get coords for the dead block
-    Grid[coords[0].y][coords[0].x] = ActiveBlock->type; // Mark the pixel as dead
-    Grid[coords[1].y][coords[1].x] = ActiveBlock->type; // Mark the pixel as dead
-    Grid[coords[2].y][coords[2].x] = ActiveBlock->type; // Mark the pixel as dead
-    Grid[coords[3].y][coords[3].x] = ActiveBlock->type; // Mark the pixel as dead
+    GetBlockCoordinates(ActiveBlock, active_coords); // Get coords for the dead block
+    Grid[active_coords[0].y][active_coords[0].x] = ActiveBlock->type; // Mark the pixel as dead
+    Grid[active_coords[1].y][active_coords[1].x] = ActiveBlock->type; // Mark the pixel as dead
+    Grid[active_coords[2].y][active_coords[2].x] = ActiveBlock->type; // Mark the pixel as dead
+    Grid[active_coords[3].y][active_coords[3].x] = ActiveBlock->type; // Mark the pixel as dead
 }
 
 //Called from Interrupts.c every second.
 //Should move all "dead" tiles down if it's empty underneath,
 //and should move the player's block down if nothing obstructs it.
 void game_update() {
-
-    IsRowClear();
-
-    if (BlockArray[BlockArraySize - 1].isDead) {
+    if (!game_started) {
+        rand_seed = time_elapsed;
         spawnBlock();
+        game_started = true;
+    }
+    if ((*FindActiveBlock()).isDead) {
+        IsRowClear();
     }
 
     clearGrid();
     readAndUpdateGrid();
 
-    for (int i = 0; i < BlockArraySize; i++) {
-        updateBlockPosition(&BlockArray[i]);
-        clearGrid();
-        readAndUpdateGrid();
-    }
+    updateBlockPosition(FindActiveBlock());
+    clearGrid();
+    readAndUpdateGrid();
 
-    update_screen(Grid, score);
+    update_screen(Grid, score, rows_being_cleared);
 }
 
 //Called from Interrupts.c upon a button press, direction is the state of switch #1
 //This should try to move the player's block left/right and send the updated grid to update_screen()
 //This happens instantly rather than waiting for the next game_update.
 void move(int direction) {
+
     MoveActiveBlock(direction);
 
     clearGrid();
     readAndUpdateGrid();
 
-    update_screen(Grid, score);
+    update_screen(Grid, score, rows_being_cleared);
 }
 
 //Start of the whole program
 int main() {
-    spawnBlock();
+
+    update_screen(Grid, score, rows_being_cleared);
 
     init_interrupts(); //Starts the timer and begins listening for button input
 }

@@ -1,6 +1,9 @@
 #include <stdio.h>
+#include <stdbool.h>
 
 #define TRUE 1
+
+extern bool game_started;
 
 volatile char* VGA = (volatile char*) 0x08000000;
 volatile int* VGA_CTRL = (volatile int*) 0x04000100;
@@ -114,8 +117,23 @@ void draw_score(int score) {
     draw_text(150 + 84, 10, score_string, 0b11111111, TRUE);
 }
 
+void draw_start_text() {
+    draw_text(149, 101, "PRESS BUTTON", 0b0, TRUE);
+    draw_text(150, 100, "PRESS BUTTON", 0b11111111, TRUE);
+    draw_text(177, 116, "TO START", 0b0, TRUE);
+    draw_text(178, 115, "TO START", 0b11111111, TRUE);
+}
+
+void draw_clearing_row(int origin_x, int origin_y) {
+    for (int x = 0; x < 11 * 10; x++) {
+        for (int y = 0; y < 11; y++) {
+            set_pixel(origin_x + x, origin_y + y, 0b11111111);
+        }
+    }
+}
+
 //Called from the main file after each game_update
-void update_screen(int grid[20][10], int score) {
+void update_screen(int grid[20][10], int score, int rows_being_cleared[20]) {
     backbuffer_frame = !backbuffer_frame;
 
     //fill all pixels with background color
@@ -131,17 +149,24 @@ void update_screen(int grid[20][10], int score) {
     }
 
     //draw all tiles in the grid
-    for (int x = 0; x < 10; x++) {
-        for (int y = 0; y < 20; y++) {
+    for (int y = 0; y < 20; y++) {
+        for (int x = 0; x < 10; x++) {
             int value = grid[y][x];
             if (value != 0) {
                 draw_tile(10 + x*11, 10 + y*11, value - 1);
             }
         }
+        if (rows_being_cleared[y] == 1) {
+            draw_clearing_row(10, 10 + y*11);
+        }
     }
 
-    //draw score text
-    draw_score(score);
+    if (game_started) {
+        //draw score text
+        draw_score(score);
+    } else {
+        draw_start_text();
+    }
 
     //change the start address to current frame and tell it to update
     *(VGA_CTRL+1) = (unsigned int) (VGA + backbuffer_frame*320*240);
