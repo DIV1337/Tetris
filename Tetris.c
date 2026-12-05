@@ -118,6 +118,39 @@ void move(int direction) {
     update_screen(Grid, score, rows_being_cleared);
 }
 
+void RotateActiveBlock() {
+    ActiveBlock = FindActiveBlock();
+    if (!BlockCanRotate(ActiveBlock)) {
+        ActiveBlock->rotation = (ActiveBlock->rotation + 90) % 360;
+    }
+    ActiveBlock->rotation = (ActiveBlock->rotation + 90) % 360;
+
+    clearGrid();
+    readAndUpdateGrid();
+
+    update_screen(Grid, score, rows_being_cleared);
+}
+
+bool BlockCanRotate(Block *activeBlock) {
+    int originalRotation = activeBlock->rotation;
+    activeBlock->rotation = (activeBlock->rotation + 90) % 360;
+
+    GetBlockCoordinates(activeBlock, active_coords); // Try rotating active block
+
+    for (int i = 0; i < 4; i++) { // Check for colission with new rotation
+        int x = active_coords[i].x;
+        int y = active_coords[i].y;
+
+        if (x < 0 || x >= 10 || y < 0 || y >= 20 || Grid[y][x] != 0) {
+            activeBlock->rotation = originalRotation;
+            return false;
+        }
+    }
+
+    activeBlock->rotation = originalRotation; // Revert rotation back to original
+    return true;
+}
+
 //Start of the whole program
 int main() {
 
