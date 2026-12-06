@@ -4,13 +4,15 @@
 #include "Block.h"
 #include "Coordinate.h"
 
-extern int deadPixels[20][10];
-extern Block *FindActiveBlock(void);
+extern int dead_pixels[20][10];
+extern Block *get_active_block(void);
 extern int rand_seed;
 
-void spawnBlock(void);
-void GetBlockCoordinates(Block *block, Coordinate coords[4]);
-void MoveActiveBlock(int direction);
-void RowClearGravity(int row);
+void spawn_block(void);
+void get_block_coordinates(Coordinate coords[4]);
+int update_block_position();
+void try_to_move(int direction);
+void try_to_rotate();
+void row_clear_gravity(int row);
 
 #endif

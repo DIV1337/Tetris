@@ -1,16 +1,17 @@
+//Code was written by Johannes Rislund
+
 #include <stdio.h>
 #include <stdbool.h>
 
-#define TRUE 1
-
-extern bool game_started;
+extern bool game_started; //In Tetris.c
+extern bool game_over; //In Tetris.c
 
 volatile char* VGA = (volatile char*) 0x08000000;
 volatile int* VGA_CTRL = (volatile int*) 0x04000100;
 int backbuffer_frame = 0;
 
 // 11x11 sprite with 3 possible shades for every pixel
-char tile_sprite[121] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1,
+int TILE_SPRITE[121] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1,
                          2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
                          2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
                          2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
@@ -22,20 +23,25 @@ char tile_sprite[121] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1,
                          2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
                          1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 //color-arrays containing a dark shade, a medium shade and a light shade
-char red[3] = {0b01100000, 0b10100000, 0b11100000};
-char orange[3] = {0b01100100, 0b10101100, 0b11110000};
-char yellow[3] = {0b01101100, 0b10110100, 0b11111100};
-char green[3] = {0b00001100, 0b00010100, 0b00011100};
-char cyan[3] = {0b00001101, 0b00010110, 0b00011111};
-char blue[3] = {0b00000001, 0b00000010, 0b00000011};
-char magenta[3] = {0b01100001, 0b10100010, 0b11100011};
-char* colors[] = {red, orange, yellow, green, cyan, blue, magenta};
+int RED_SHADES[3] = {0b01100000, 0b10100000, 0b11100000};
+int ORANGE_SHADES[3] = {0b01100100, 0b10101100, 0b11110000};
+int YELLOW_SHADES[3] = {0b01101100, 0b10110100, 0b11111100};
+int GREEN_SHADES[3] = {0b00001100, 0b00010100, 0b00011100};
+int CYAN_SHADES[3] = {0b00001101, 0b00010110, 0b00011111};
+int BLUE_SHADES[3] = {0b00000001, 0b00000010, 0b00000011};
+int MAGENTA_SHADES[3] = {0b01100001, 0b10100010, 0b11100011};
+int* COLORS[] = {RED_SHADES, ORANGE_SHADES, YELLOW_SHADES, GREEN_SHADES, 
+CYAN_SHADES, BLUE_SHADES, MAGENTA_SHADES};
 
-const int background_color = 0b01001001;
+const int BGR_COLOR = 0b01001001;
+const int WHITE = 0b11111111;
+const int GRAY = 0b10110110;
+const int BLACK = 0b0;
+const int RED = 0b11100000;
 
 //Array of unsigned ints representing the 5x5 sprite of a text character. 
 //Each bit corresponds with 1 pixel. Range in ASCII is 32 - 90
-unsigned int text_sprites[59] = {
+int TEXT_SPRITES[59] = {
     0, 0x401084, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0x64A526, 0xF210A6, 0xF11126, 0x741D07, 0x843D29, 0x743C2F, 0x649C2E,
     0x21110F, 0x649926, 0x643926, 0x20080, 0, 0, 0, 0, 0,
@@ -50,11 +56,11 @@ void set_pixel(int x, int y, int color) {
     VGA[y*320 + x] = color;
 }
 
-void draw_tile(int origin_x, int origin_y, char color_num) {
+void draw_tile(int origin_x, int origin_y, int color_num) {
     for (int x = 0; x < 11; x++) {
         for (int y = 0; y < 11; y++) {
-            char* color = colors[color_num];
-            char shade_num = tile_sprite[y*11 + x];
+            int* color = COLORS[color_num];
+            int shade_num = TILE_SPRITE[y*11 + x];
             int pixel_color = color[shade_num];
             set_pixel(origin_x + x, origin_y + y, pixel_color);
         }
@@ -62,7 +68,7 @@ void draw_tile(int origin_x, int origin_y, char color_num) {
 }
 
 void draw_char(int origin_x, int origin_y, char character, int color, int scaled) {
-    unsigned int sprite = text_sprites[character - 32];
+    unsigned int sprite = TEXT_SPRITES[character - 32];
     for (int x = 0; x < 5; x++) {
         for (int y = 0; y < 5; y++) {
             int value = (sprite >> (x + y*5)) & 0b1;
@@ -83,11 +89,17 @@ void draw_char(int origin_x, int origin_y, char character, int color, int scaled
 void draw_text(int origin_x, int origin_y, char string[], int color, int scaled) {
     int i = 0;
     int character = string[0];
-    while (character != 0) { //Loop through string until string terminator NUL is reached
+    //Loop through string until string terminator NUL is reached
+    while (character != 0) {
         draw_char(origin_x + i*6 + i*6*scaled, origin_y, character, color, scaled);
         i++;
         character = string[i];
     }
+}
+
+void draw_shadowed_text(int x, int y, char string[], int color, int scaled) {
+    draw_text(x - 1, y + 1, string, BLACK, scaled);
+    draw_text(x, y, string, color, scaled);
 }
 
 char digit_to_char(int digit) {
@@ -108,40 +120,51 @@ void int_to_string(int num, char string[]) {
     }
 }
 
-void draw_score(int score) {
+void draw_score(int score, int high_score) {
     char score_string[3] = {0, 0, 0};
     int_to_string(score, score_string);
-    draw_text(149, 11, "SCORE: ", 0b0, TRUE);
-    draw_text(150, 10, "SCORE: ", 0b11111111, TRUE);
-    draw_text(149 + 84, 11, score_string, 0b0, TRUE);
-    draw_text(150 + 84, 10, score_string, 0b11111111, TRUE);
+    draw_shadowed_text(150, 10, "SCORE: ", WHITE, true);
+    draw_shadowed_text(150 + 84, 10, score_string, WHITE, true);
+    char high_score_string[3] = {0, 0, 0};
+    int_to_string(high_score, high_score_string);
+    draw_shadowed_text(150, 26, "HIGH SCORE: ", WHITE, true);
+    draw_shadowed_text(150 + 144, 26, high_score_string, WHITE, true);
 }
 
 void draw_start_text() {
-    draw_text(149, 101, "PRESS BUTTON", 0b0, TRUE);
-    draw_text(150, 100, "PRESS BUTTON", 0b11111111, TRUE);
-    draw_text(177, 116, "TO START", 0b0, TRUE);
-    draw_text(178, 115, "TO START", 0b11111111, TRUE);
+    draw_shadowed_text(150, 100, "PRESS BUTTON", WHITE, true);
+    draw_shadowed_text(178, 115, "TO START", WHITE, true);
+}
+
+void draw_controls() {
+    draw_text(140, 208, "MOVE:             BUTTON", GRAY, false);
+    draw_text(140, 216, "TOGGLE DIRECTION: SWITCH 0", GRAY, false);
+    draw_text(140, 224, "ROTATE:           SWITCH 9", GRAY, false);
+}
+
+void draw_game_over() {
+    draw_shadowed_text(150, 100, "GAME OVER!", RED, true);
+    draw_shadowed_text(140, 116, "PRESS BUTTON TO RESTART", WHITE, false);
 }
 
 void draw_clearing_row(int origin_x, int origin_y) {
     for (int x = 0; x < 11 * 10; x++) {
         for (int y = 0; y < 11; y++) {
-            set_pixel(origin_x + x, origin_y + y, 0b11111111);
+            set_pixel(origin_x + x, origin_y + y, WHITE);
         }
     }
 }
 
-//Called from the main file after each game_update
-void update_screen(int grid[20][10], int score, int rows_being_cleared[20]) {
+//Renders the grid and text
+void update_screen(int grid[20][10], int score, int high_score, bool rows_being_cleared[20]) {
     backbuffer_frame = !backbuffer_frame;
 
-    //fill all pixels with background color
+    //Fill all pixels with background color
     for (int i = 0; i < 320*240; i++) {
-        VGA[i + backbuffer_frame*320*240] = background_color; 
+        VGA[i + backbuffer_frame*320*240] = BGR_COLOR; 
     }
 
-    //fill the game area with black
+    //Fill the grid area with black
     for (int x = 10; x < 120; x++) {
         for (int y = 10; y < 230; y++) {
             set_pixel(x, y, 0);
@@ -156,25 +179,23 @@ void update_screen(int grid[20][10], int score, int rows_being_cleared[20]) {
                 draw_tile(10 + x*11, 10 + y*11, value - 1);
             }
         }
-        if (rows_being_cleared[y] == 1) {
+        if (rows_being_cleared[y] == true) {
             draw_clearing_row(10, 10 + y*11);
         }
     }
 
+    //Draw text
     if (game_started) {
-        //draw score text
-        draw_score(score);
+        draw_score(score, high_score);
+        draw_controls();
+        if (game_over) {
+            draw_game_over();
+        }
     } else {
         draw_start_text();
     }
 
-    //change the start address to current frame and tell it to update
+    //Change the VGA start address to current frame and tell it to update
     *(VGA_CTRL+1) = (unsigned int) (VGA + backbuffer_frame*320*240);
     *(VGA_CTRL+0) = 0;
-
-    volatile int* VGA_STATUS = (volatile int*) VGA_CTRL+3;
-    //wait until screen is fully updated
-    while ((*VGA_STATUS & 0b1) == 1) {
-        asm volatile ("nop");
-    }
 }

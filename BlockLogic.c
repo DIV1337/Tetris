@@ -1,17 +1,13 @@
+//Most code was written by Martin Blomström
 
 #include <stdlib.h>
 #include "Block.h"
 #include "Coordinate.h"
 #include "BlockLogic.h"
-#include "Grid.h"
 #include <stdio.h>
-#include <math.h>
 
-extern void print(const char*); //for debugging
-
-Block activeBlock;// = (Block) {6, 0, 1, 0, {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}}, false};
-int deadPixels[20][10] = {0}; // Initialize all elements to 0
-
+Block block;
+int dead_pixels[20][10] = {0};
 Coordinate coords[4];
 
 int rand_seed = 0;
@@ -25,14 +21,19 @@ int rand() {
   return rand_seed;
 }
 
-void spawnBlock(void)
+void spawn_block(void)
 {
     int type = (rand() % 7) + 1;
-    activeBlock = (Block) {6, 0, type, 0, {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}}, false};
+    block = (Block) {6, 0, type, 0, {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}}, false};
 }
 
-void GetBlockCoordinates(Block *block, Coordinate coords[4])
+Block *get_active_block() {
+    return &block;
+}
+
+void get_block_coordinates(Coordinate coords[4])
 {
+    Block *block = get_active_block();
     switch (block->type) {
 
         case 1: // O-block
@@ -359,7 +360,7 @@ void GetBlockCoordinates(Block *block, Coordinate coords[4])
                     break;
 
                 case 180:
-                   block->lowestPoints[0] = (Coordinate){block->x - 1, block->y};    
+                   block->lowestPoints[0] = (Coordinate){block->x - 1, block->y + 1};    
                     block->lowestPoints[1] = (Coordinate){block->x,     block->y};    
                     block->lowestPoints[2] = (Coordinate){block->x - 2, block->y + 1};
                     block->lowestPoints[3] = (Coordinate){-1, -1};
@@ -392,11 +393,14 @@ void GetBlockCoordinates(Block *block, Coordinate coords[4])
     }
 }
 
-void updateBlockPosition(Block *block) {
+//Moves the block down if possible.
+//Returns true if block lands at the top, meaning game is over
+int update_block_position() {
+    Block *block = get_active_block();
 
     // Don't move blocks that have already landed
     if (block->isDead) {
-        return;
+        return false;
     }
 
     for (int i = 0; i < 4; i++) {
@@ -407,61 +411,82 @@ void updateBlockPosition(Block *block) {
         if (x == -1 && y == -1)
             continue;
 
+        //Hit bottom
         if (y + 1 >= 20) {
-            GetBlockCoordinates(block, coords); // Get coords for the dead block
-            deadPixels[coords[0].y][coords[0].x] = block->type; // Mark the pixel as dead
-            deadPixels[coords[1].y][coords[1].x] = block->type; // Mark the pixel as dead
-            deadPixels[coords[2].y][coords[2].x] = block->type; // Mark the pixel as dead
-            deadPixels[coords[3].y][coords[3].x] = block->type; // Mark the pixel as dead
+            get_block_coordinates(coords); // Get coords for the dead block
+            dead_pixels[coords[0].y][coords[0].x] = block->type; // Mark the pixel as dead
+            dead_pixels[coords[1].y][coords[1].x] = block->type; // Mark the pixel as dead
+            dead_pixels[coords[2].y][coords[2].x] = block->type; // Mark the pixel as dead
+            dead_pixels[coords[3].y][coords[3].x] = block->type; // Mark the pixel as dead
             block->isDead = true;
-            return;
+            return false;
         }
 
-        if (Grid[y + 1][x] != 0) {
+        //Landed on a pixel
+        if (dead_pixels[y + 1][x] != 0) {
             block->isDead = true;
-            GetBlockCoordinates(block, coords); // Get coords for the dead block
-            deadPixels[coords[0].y][coords[0].x] = block->type; // Mark the pixel as dead
-            deadPixels[coords[1].y][coords[1].x] = block->type; // Mark the pixel as dead
-            deadPixels[coords[2].y][coords[2].x] = block->type; // Mark the pixel as dead
-            deadPixels[coords[3].y][coords[3].x] = block->type; // Mark the pixel as dead
-            return;
+            get_block_coordinates(coords); // Get coords for the dead block
+            dead_pixels[coords[0].y][coords[0].x] = block->type; // Mark the pixel as dead
+            dead_pixels[coords[1].y][coords[1].x] = block->type; // Mark the pixel as dead
+            dead_pixels[coords[2].y][coords[2].x] = block->type; // Mark the pixel as dead
+            dead_pixels[coords[3].y][coords[3].x] = block->type; // Mark the pixel as dead
+            //Return game over if block is at the top
+            if (block->y == 0) {
+                return true;
+            }
+            return false;
         }
     }
     block->y++;
+    return false;
 }
 
-Block *FindActiveBlock() {
-    return &activeBlock;
-}
+void try_to_move(int Left0Right1) {
+    Block *active_block = get_active_block();
 
-void MoveActiveBlock(int Left0Right1) {
-    Block *activeBlock = FindActiveBlock();
-
-    GetBlockCoordinates(activeBlock, coords);
+    get_block_coordinates(coords);
     bool left_valid = true;
     bool right_valid = true;
     for (int i = 0; i < 4; i++) {
         int x = coords[i].x;
         int y = coords[i].y;
-        if (deadPixels[y][x - 1] != 0 || x <= 0) {
+        if (dead_pixels[y][x - 1] != 0 || x <= 0) {
             left_valid = false;
         }
-        if (deadPixels[y][x + 1] != 0 || x >= 9) {
+        if (dead_pixels[y][x + 1] != 0 || x >= 9) {
             right_valid = false;
         }
     }
 
     if (Left0Right1 == 0 && left_valid) {
-        activeBlock->x--;
+        active_block->x--;
     } else if (Left0Right1 == 1 && right_valid) {
-        activeBlock->x++;
+        active_block->x++;
     }
 }
 
-void RowClearGravity(int row) {
+void try_to_rotate() {
+    Block *active_block = get_active_block();
+    int original_rotation = active_block->rotation;
+    active_block->rotation = (active_block->rotation + 90) % 360;
+
+    get_block_coordinates(coords);
+
+    for (int i = 0; i < 4; i++) {
+        int x = coords[i].x;
+        int y = coords[i].y;
+
+        if (x < 0 || x >= 10 || y < 0 || y >= 20 || dead_pixels[y][x] != 0) {
+            active_block->rotation = original_rotation;
+            get_block_coordinates(coords);
+        }
+    }
+}
+
+void row_clear_gravity(int row) {
     for (int y = row; y > 1; y--) {
         for (int x = 0; x < 10; x++) {
-            deadPixels[y][x] = deadPixels[y-1][x];
+            dead_pixels[y][x] = dead_pixels[y-1][x];
         }
     }
 }
